@@ -38,6 +38,10 @@ const Profile = () => {
   const [myReviews, setMyReviews] = useState([]);
   const [myReviewsLoading, setMyReviewsLoading] = useState(false);
   const [myReviewsError, setMyReviewsError] = useState("");
+  const [queries, setQueries] = useState([]);
+  const [queriesLoading, setQueriesLoading] = useState(false);
+  const [answerText, setAnswerText] = useState({});
+  const [answeringId, setAnsweringId] = useState("");
 
   useEffect(() => {
     async function fetchProfileAndBookings() {
@@ -131,6 +135,53 @@ const Profile = () => {
     }
     fetchProfileAndBookings();
   }, []);
+
+  // Fetch queries for owners
+  useEffect(() => {
+    async function fetchQueries() {
+      if (user && user.isOwner) {
+        setQueriesLoading(true);
+        try {
+          const res = await authFetch("http://localhost:3000/queries/all");
+          if (res.ok) {
+            const data = await res.json();
+            setQueries(data);
+          }
+        } catch {
+          // ignore
+        } finally {
+          setQueriesLoading(false);
+        }
+      }
+    }
+    fetchQueries();
+  }, [user]);
+
+  // Handle answering a query
+  async function handleAnswerQuery(queryId) {
+    if (!answerText[queryId] || !answerText[queryId].trim()) return;
+    setAnsweringId(queryId);
+    try {
+      const res = await authFetch("http://localhost:3000/queries/answer", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queryId, answer: answerText[queryId] }),
+      });
+      if (res.ok) {
+        // Refresh queries
+        const refreshRes = await authFetch("http://localhost:3000/queries/all");
+        if (refreshRes.ok) {
+          const data = await refreshRes.json();
+          setQueries(data);
+        }
+        setAnswerText((prev) => ({ ...prev, [queryId]: "" }));
+      }
+    } catch {
+      // ignore
+    } finally {
+      setAnsweringId("");
+    }
+  }
 
   // Handler for accept/reject booking
   async function handleBookingStatus(bookingId, status) {
@@ -230,7 +281,7 @@ const Profile = () => {
             <div><span className="font-semibold">Role:</span> Property Owner</div>
           </div>
           {/* Tabs */}
-          <div className="flex gap-4 mb-6">
+          <div className="flex gap-4 mb-6 flex-wrap">
             <button
               className={`px-4 py-2 rounded-full font-semibold border transition-all ${activeTab === "bookings" ? "bg-black text-white border-black" : "bg-gray-100 text-gray-700 border-gray-200"}`}
               onClick={() => setActiveTab("bookings")}
@@ -242,6 +293,12 @@ const Profile = () => {
               onClick={() => setActiveTab("properties")}
             >
               Your Properties
+            </button>
+            <button
+              className={`px-4 py-2 rounded-full font-semibold border transition-all ${activeTab === "queries" ? "bg-black text-white border-black" : "bg-gray-100 text-gray-700 border-gray-200"}`}
+              onClick={() => setActiveTab("queries")}
+            >
+              Customer Queries
             </button>
           </div>
           {/* Tab Content */}
@@ -274,7 +331,7 @@ const Profile = () => {
                 </div>
               )}
             </div>
-          ) : (
+          ) : activeTab === "properties" ? (
             <div className="mt-2">
               <h3 className="text-2xl font-semibold mb-2">Your Properties</h3>
               {ownerProperties.length === 0 ? (
@@ -322,7 +379,67 @@ const Profile = () => {
                 </div>
               )}
             </div>
-          )}
+          ) : activeTab === "queries" ? (
+            <div className="mt-2">
+              <h3 className="text-2xl font-semibold mb-4">Customer Queries</h3>
+              {queriesLoading ? (
+                <div className="text-gray-500">Loading queries...</div>
+              ) : queries.length === 0 ? (
+                <div className="text-gray-500">No customer queries yet.</div>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {queries.map((query) => (
+                    <div key={query._id} className="bg-gray-50 rounded-xl p-5 border border-gray-200">
+                      <div className="flex justify-between items-start mb-2">
+                        <div>
+                          <h4 className="font-semibold text-lg">{query.subject}</h4>
+                          <p className="text-sm text-gray-500">From: {query.name} ({query.email})</p>
+                        </div>
+                        <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                          query.status === "answered" 
+                            ? "bg-green-100 text-green-700" 
+                            : "bg-yellow-100 text-yellow-700"
+                        }`}>
+                          {query.status === "answered" ? "Answered" : "Pending"}
+                        </span>
+                      </div>
+                      <p className="text-gray-700 mb-3">{query.message}</p>
+                      <p className="text-xs text-gray-400 mb-3">
+                        Received on {new Date(query.createdAt).toLocaleDateString()}
+                      </p>
+                      
+                      {query.status === "answered" ? (
+                        <div className="bg-green-50 rounded-lg p-4 border-l-4 border-green-500">
+                          <p className="text-sm font-semibold text-gray-700 mb-1">Your Response:</p>
+                          <p className="text-gray-600">{query.answer}</p>
+                          <p className="text-xs text-gray-400 mt-2">
+                            Answered on {new Date(query.answeredAt).toLocaleDateString()}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="mt-3">
+                          <textarea
+                            placeholder="Type your response..."
+                            value={answerText[query._id] || ""}
+                            onChange={(e) => setAnswerText((prev) => ({ ...prev, [query._id]: e.target.value }))}
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-black focus:outline-none resize-none"
+                            rows={3}
+                          />
+                          <button
+                            onClick={() => handleAnswerQuery(query._id)}
+                            disabled={answeringId === query._id || !answerText[query._id]?.trim()}
+                            className="mt-2 px-4 py-2 bg-black text-white rounded-lg font-semibold hover:bg-gray-800 disabled:bg-gray-400 disabled:cursor-not-allowed transition-all"
+                          >
+                            {answeringId === query._id ? "Sending..." : "Send Response"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
         </div>
       </div>
     );
@@ -381,13 +498,24 @@ const Profile = () => {
                         const form = e.target;
                         const rating = Number(form.rating.value);
                         const comment = form.comment.value;
-                        const res = await postReview({ propertyId: booking.property._id, rating, comment, bookingId: booking._id });
-                        if (res.message && res.message.toLowerCase().includes("success")) {
-                          setReviewedBookings(prev => [...prev, booking._id]);
-                          form.reset();
+                        const propertyId = booking.property?._id || booking.propertyId;
+                        if (!propertyId) {
+                          setReviewError("Property not found for this booking");
                           setReviewSubmitting("");
-                        } else {
-                          setReviewError(res.message || "Failed to submit review");
+                          return;
+                        }
+                        try {
+                          const res = await postReview({ propertyId, rating, comment, bookingId: booking._id });
+                          if (res.message && res.message.toLowerCase().includes("success")) {
+                            setReviewedBookings(prev => [...prev, booking._id]);
+                            form.reset();
+                            setReviewSubmitting("");
+                          } else {
+                            setReviewError(res.message || "Failed to submit review");
+                            setReviewSubmitting("");
+                          }
+                        } catch (err) {
+                          setReviewError("Network error: " + (err.message || "Unknown error"));
                           setReviewSubmitting("");
                         }
                       }}>

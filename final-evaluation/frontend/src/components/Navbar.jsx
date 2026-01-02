@@ -18,34 +18,46 @@ const Navbar = () => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  useEffect(() => {
-    setIsLoggedIn(!!localStorage.getItem("token"));
-    const onStorage = () => setIsLoggedIn(!!localStorage.getItem("token"));
-    window.addEventListener("storage", onStorage);
-
-    // Fetch user profile if logged in
-    async function fetchUser() {
-      try {
-        const res = await fetch("http://localhost:3000/profile/my-profile", {
-          headers: { token: localStorage.getItem("token") || "" },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data);
-        } else {
-          setUser(null);
-        }
-      } catch {
+  // Fetch user profile if logged in
+  async function fetchUser() {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setUser(null);
+      return;
+    }
+    try {
+      const res = await fetch("http://localhost:3000/profile/my-profile", {
+        headers: { token: token },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setUser(data);
+      } else {
         setUser(null);
       }
+    } catch {
+      setUser(null);
     }
-    if (localStorage.getItem("token")) fetchUser();
+  }
+
+  useEffect(() => {
+    setIsLoggedIn(!!localStorage.getItem("token"));
+    fetchUser();
+    
+    const onStorage = () => {
+      setIsLoggedIn(!!localStorage.getItem("token"));
+      fetchUser();
+    };
+    window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   // Listen for login/logout events in-app (not just storage)
   useEffect(() => {
-    const onAuthChange = () => setIsLoggedIn(!!localStorage.getItem("token"));
+    const onAuthChange = () => {
+      setIsLoggedIn(!!localStorage.getItem("token"));
+      fetchUser();
+    };
     window.addEventListener("authchange", onAuthChange);
     return () => window.removeEventListener("authchange", onAuthChange);
   }, []);
@@ -65,6 +77,10 @@ const Navbar = () => {
     {
       name: "Post Property",
       link: "/add-property",
+    },
+    {
+      name: "Contact",
+      link: "/contact",
     }
   ];
 
@@ -81,6 +97,7 @@ const Navbar = () => {
         </button>
         {navItems.map(({ name, link }, i) => {
           if (name === "Post Property" && (!user || !user.isOwner)) return null;
+          if (name === "Contact" && user && user.isOwner) return null;
           return (
             <Link
               to={link}
@@ -153,16 +170,20 @@ const Navbar = () => {
               </button>
             </div>
             <div className="flex flex-col gap-4">
-              {navItems.map(({ name, link }, i) => (
-                <Link
-                  to={link}
-                  className="text-white text-lg"
-                  key={i}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  {name}
-                </Link>
-              ))}
+              {navItems.map(({ name, link }, i) => {
+                if (name === "Post Property" && (!user || !user.isOwner)) return null;
+                if (name === "Contact" && user && user.isOwner) return null;
+                return (
+                  <Link
+                    to={link}
+                    className="text-white text-lg"
+                    key={i}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                  >
+                    {name}
+                  </Link>
+                );
+              })}
               {isLoggedIn ? (
                 <>
                   <Link

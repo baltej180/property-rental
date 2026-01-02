@@ -46,8 +46,10 @@ const AddProperty = () => {
     if (imageFile) {
       const formData = new FormData();
       formData.append("image", imageFile);
-      const res = await authFetch("http://localhost:3000/properties/upload-image", {
+      const token = localStorage.getItem("token");
+      const res = await fetch("http://localhost:3000/properties/upload-image", {
         method: "POST",
+        headers: { token: token || "" },
         body: formData,
       });
       const data = await res.json();
@@ -65,17 +67,21 @@ const AddProperty = () => {
       amenities: form.amenities.split(",").map((a) => a.trim()).filter(Boolean),
       ...(imageUrl ? { imageUrl } : {}),
     };
-    const res = await authFetch("http://localhost:3000/properties/list-property", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (res.ok && data.message && data.message.toLowerCase().includes("listed")) {
-      setSuccess("Property added successfully!");
-      setTimeout(() => navigate("/properties"), 1200);
-    } else {
-      setError(data.message || "Failed to add property");
+    try {
+      const res = await authFetch("http://localhost:3000/properties/list-property", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok && data.message && data.message.toLowerCase().includes("listed")) {
+        setSuccess("Property added successfully!");
+        setTimeout(() => navigate("/properties"), 1200);
+      } else {
+        setError(data.message || "Failed to add property");
+      }
+    } catch (err) {
+      setError("Failed to add property. Please try again.");
     }
   };
 

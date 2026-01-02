@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { authFetch } from "@/lib/api";
-import { getUserProfile, bookProperty, getPropertyById } from "@/lib/propertyApi";
+import { getUserProfile, bookProperty, getPropertyById, postReview } from "@/lib/propertyApi";
 import { Button } from "@/components/ui/button";
 import PropertyImage from "@/components/PropertyImage";
 
@@ -26,6 +26,11 @@ const PropertyDetails = () => {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [editImageFile, setEditImageFile] = useState(null);
   const [editImagePreview, setEditImagePreview] = useState(null);
+  // Review form state
+  const [approvedBooking, setApprovedBooking] = useState(null);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewFormError, setReviewFormError] = useState("");
+  const [reviewFormSuccess, setReviewFormSuccess] = useState(false);
 
   useEffect(() => {
     async function fetchProperty() {
@@ -62,7 +67,7 @@ const PropertyDetails = () => {
       setReviewsLoading(true);
       setReviewsError("");
       try {
-        const res = await authFetch(`http://localhost:3000/reviews/${id}`);
+        const res = await fetch(`http://localhost:3000/reviews/${id}`);
         if (!res.ok) throw new Error("Failed to fetch reviews");
         const data = await res.json();
         setReviews(data);
@@ -103,6 +108,37 @@ const PropertyDetails = () => {
     }
     if (localStorage.getItem("token")) fetchUser();
   }, []);
+
+  // Fetch approved booking for this user and property to allow review
+  useEffect(() => {
+    async function fetchApprovedBooking() {
+      if (!user || user.isOwner) {
+        setApprovedBooking(null);
+        return;
+      }
+      try {
+        const res = await authFetch("http://localhost:3000/bookings/my-bookings");
+        if (!res.ok) return;
+        const bookings = await res.json();
+        // Find an approved booking for this property that hasn't been reviewed
+        const approved = bookings.find(b => b.propertyId === id && b.bookingStatus === "approved");
+        if (approved) {
+          // Check if already reviewed
+          const alreadyReviewed = reviews.some(r => r.bookingId === approved._id);
+          if (!alreadyReviewed) {
+            setApprovedBooking(approved);
+          } else {
+            setApprovedBooking(null);
+          }
+        } else {
+          setApprovedBooking(null);
+        }
+      } catch {
+        setApprovedBooking(null);
+      }
+    }
+    fetchApprovedBooking();
+  }, [user, id, reviews]);
 
   useEffect(() => {
     setEditForm(null); // reset edit form on property change
@@ -337,6 +373,77 @@ const PropertyDetails = () => {
           {/* Reviews Section */}
           <div className="mt-8">
             <div className="font-semibold text-xl mb-3 text-gray-800">Reviews</div>
+            
+            {/* Review Form - Show if user has an approved booking for this property */}
+            {approvedBooking && !reviewFormSuccess && (
+              <form 
+                className="bg-blue-50 rounded-lg p-4 mb-4 border border-blue-100"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setReviewSubmitting(true);
+                  setReviewFormError("");
+                  const form = e.target;
+                  const rating = Number(form.rating.value);
+                  const comment = form.comment.value;
+                  try {
+                    const res = await postReview({ 
+                      propertyId: id, 
+                      rating, 
+                      comment, 
+                      bookingId: approvedBooking._id 
+                    });
+                    if (res.message && res.message.toLowerCase().includes("success")) {
+                      setReviewFormSuccess(true);
+                      setApprovedBooking(null);
+                      form.reset();
+                      // Refresh reviews
+                      const reviewsRes = await fetch(`http://localhost:3000/reviews/${id}`);
+                      if (reviewsRes.ok) {
+                        const newReviews = await reviewsRes.json();
+                        setReviews(newReviews);
+                      }
+                    } else {
+                      setReviewFormError(res.message || "Failed to submit review");
+                    }
+                  } catch (err) {
+                    setReviewFormError("Error: " + (err.message || "Network error"));
+                  } finally {
+                    setReviewSubmitting(false);
+                  }
+                }}
+              >
+                <div className="font-semibold text-lg mb-2 text-gray-800">Write a Review</div>
+                <div className="text-sm text-gray-600 mb-3">Share your experience with this property</div>
+                <div className="flex gap-2 items-center mb-3">
+                  <label className="text-sm font-medium">Rating:</label>
+                  <select name="rating" required className="border rounded px-3 py-2">
+                    <option value="">Select Rating</option>
+                    {[5,4,3,2,1].map(r => <option key={r} value={r}>{r} Star{r > 1 ? 's' : ''}</option>)}
+                  </select>
+                </div>
+                <textarea 
+                  name="comment" 
+                  required 
+                  placeholder="Write your review here..." 
+                  className="w-full border rounded px-3 py-2 mb-3" 
+                  rows={3}
+                ></textarea>
+                <Button 
+                  type="submit" 
+                  className="w-full"
+                  disabled={reviewSubmitting}
+                >
+                  {reviewSubmitting ? "Submitting..." : "Submit Review"}
+                </Button>
+                {reviewFormError && <div className="text-red-500 text-sm mt-2">{reviewFormError}</div>}
+              </form>
+            )}
+            {reviewFormSuccess && (
+              <div className="bg-green-50 text-green-700 rounded-lg p-4 mb-4 border border-green-200">
+                ✓ Thank you! Your review has been submitted successfully.
+              </div>
+            )}
+            
             {reviewsLoading ? (
               <div className="text-gray-400 text-sm">Loading reviews...</div>
             ) : reviewsError ? (

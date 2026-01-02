@@ -22,7 +22,7 @@ export async function getUserById(userId) {
 }
 
 export async function getReviewsForProperty(propertyId) {
-  const res = await authFetch(`http://localhost:3000/reviews/${propertyId}`);
+  const res = await fetch(`http://localhost:3000/reviews/${propertyId}`);
   if (!res.ok) throw new Error("Failed to fetch reviews");
   return res.json();
 }
@@ -59,13 +59,13 @@ export async function cancelBooking(bookingId) {
 }
 
 export async function getAllProperties() {
-  const res = await authFetch("http://localhost:3000/properties/all-properties");
+  const res = await fetch("http://localhost:3000/properties/all-properties");
   if (!res.ok) throw new Error("Failed to fetch properties");
   return res.json();
 }
 
 export async function getPropertyById(id) {
-  const res = await authFetch(`http://localhost:3000/properties/${id}`);
+  const res = await fetch(`http://localhost:3000/properties/${id}`);
   if (!res.ok) throw new Error("Failed to fetch property");
   return res.json();
 }
